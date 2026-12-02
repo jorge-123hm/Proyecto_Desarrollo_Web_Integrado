@@ -1,5 +1,6 @@
 package reprogramacion_api.service;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -35,8 +36,14 @@ class UsuarioServiceTest {
     private UsuarioRepository repo;
     @Mock
     private PasswordEncoder encoder;
+    @Mock
+    private CuiGenerador cuiGenerador;
     @InjectMocks
     private UsuarioService service;
+    @BeforeEach
+    void setUp() {
+        when(cuiGenerador.generar(any())).thenReturn("U12345678");
+    }
 
     private static UsuarioRequest req(String password, Boolean activo) {
         return new UsuarioRequest("U100", "Ana", "Ruiz", "ana@utp.edu.pe", password, Rol.ALUMNO, activo);
@@ -109,12 +116,15 @@ class UsuarioServiceTest {
     }
 
     @Test
-    void crear_cuiDuplicado_lanzaReglaNegocio() {
-        when(repo.existsByCorreo("ana@utp.edu.pe")).thenReturn(false);
-        when(repo.existsByCui("U100")).thenReturn(true);
+    void crear_asignaElCuiGeneradoParaElRol() {
+        when(encoder.encode("secreto")).thenReturn("HASH");
+        when(repo.save(any(Usuario.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        assertThrows(ReglaNegocioException.class, () -> service.crear(req("secreto", null)));
-        verify(repo, never()).save(any());
+        service.crear(req("secreto", null));
+
+        ArgumentCaptor<Usuario> cap = ArgumentCaptor.forClass(Usuario.class);
+        verify(repo).save(cap.capture());
+        assertEquals("U12345678", cap.getValue().getCui());   // el CUI del request se ignora
     }
 
     @Test

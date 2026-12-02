@@ -7,6 +7,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.mockito.ArgumentCaptor;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import reprogramacion_api.model.BloqueNoDisponible;
@@ -25,6 +26,8 @@ import reprogramacion_api.service.CuiGenerador;
 
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -82,7 +85,10 @@ class DataInitializerTest {
 
         initializer.seedDatos().run();
 
-        verify(usuarioRepo, never()).save(any(Usuario.class));
+        // Puede volver a guardar usuarios existentes (por el CUI), pero nunca crear uno nuevo
+        ArgumentCaptor<Usuario> guardados = ArgumentCaptor.forClass(Usuario.class);
+        verify(usuarioRepo, atLeast(0)).save(guardados.capture());
+        assertTrue(guardados.getAllValues().stream().allMatch(u -> u.getId() != null));
         verify(cursoRepo, never()).save(any(Curso.class));
         verify(matriculaRepo, never()).save(any(Matricula.class));
         verify(claseRepo, never()).save(any(Clase.class));
