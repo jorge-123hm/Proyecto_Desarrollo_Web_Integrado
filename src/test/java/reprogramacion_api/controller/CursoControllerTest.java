@@ -11,6 +11,9 @@ import reprogramacion_api.dto.response.CursoResponse;
 import reprogramacion_api.dto.response.UsuarioResponse;
 import reprogramacion_api.model.enums.Rol;
 import reprogramacion_api.service.CursoService;
+import reprogramacion_api.dto.response.ClaseResponse;
+import java.time.LocalDate;
+import java.time.LocalTime;
 
 import java.util.List;
 
@@ -29,8 +32,7 @@ class CursoControllerTest {
     private CursoController controller;
 
     private final CursoResponse curso = new CursoResponse(10L, "Web", "A", "2026-II", 2L, "Pedro H.");
-    private final CursoRequest req = new CursoRequest("Web", "A", "2026-II", 2L);
-
+    private final CursoRequest req = new CursoRequest("Web", "A", "2026-II", 2L, null);
     @Test
     void listar_sinFiltro_delegaEnElServicio() {
         when(service.listar(null)).thenReturn(List.of(curso));
@@ -100,5 +102,22 @@ class CursoControllerTest {
 
         assertEquals(204, res.getStatusCode().value());
         verify(service).desmatricular(10L, 3L);
+    }
+
+        @Test
+    void listarClases_delegaEnElServicio() {
+        ClaseResponse clase = new ClaseResponse(5L, 10L, "Web", "A",
+                LocalDate.of(2026, 12, 10), LocalTime.of(8, 0), LocalTime.of(10, 0), "Tema");
+        when(service.listarClases(10L)).thenReturn(List.of(clase));
+
+        assertSame(clase, controller.listarClases(10L).get(0));
+    }
+
+    @Test
+    void eliminarClase_respondeConEstado204() {
+        ResponseEntity<Void> res = controller.eliminarClase(10L, 5L);
+
+        assertEquals(204, res.getStatusCode().value());
+        verify(service).eliminarClase(10L, 5L);
     }
 }

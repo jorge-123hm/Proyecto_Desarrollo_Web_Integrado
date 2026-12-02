@@ -23,6 +23,12 @@ import reprogramacion_api.repository.CursoRepository;
 import reprogramacion_api.repository.MatriculaRepository;
 import reprogramacion_api.repository.UsuarioRepository;
 import reprogramacion_api.support.Datos;
+import reprogramacion_api.dto.request.ClaseRequest;
+import reprogramacion_api.dto.response.ClaseResponse;
+import reprogramacion_api.model.Clase;
+import reprogramacion_api.repository.ClaseRepository;
+import java.time.LocalDate;
+import java.time.LocalTime;
 
 import java.util.List;
 import java.util.Optional;
@@ -33,6 +39,8 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.times;
+
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -44,6 +52,8 @@ class CursoServiceTest {
     private UsuarioRepository usuarioRepo;
     @Mock
     private MatriculaRepository matriculaRepo;
+    @Mock
+    private ClaseRepository claseRepo;
     @InjectMocks
     private CursoService service;
 
@@ -59,7 +69,15 @@ class CursoServiceTest {
     }
 
     private CursoRequest req() {
-        return new CursoRequest("Base de Datos", "B", "2026-II", 2L);
+   return new CursoRequest("Base de Datos", "B", "2026-II", 2L, null);
+    }
+
+    private CursoRequest reqConClases(ClaseRequest... clases) {
+        return new CursoRequest("Base de Datos", "B", "2026-II", 2L, List.of(clases));
+    }
+
+    private ClaseRequest claseReq(LocalDate fecha, int desde, int hasta) {
+        return new ClaseRequest(fecha, LocalTime.of(desde, 0), LocalTime.of(hasta, 0), "Tema");
     }
 
     // ---------- CRUD ----------
@@ -160,10 +178,10 @@ class CursoServiceTest {
 
         service.eliminar(10L);
 
-        InOrder orden = inOrder(matriculaRepo, cursoRepo);
+        InOrder orden = inOrder(matriculaRepo, claseRepo, cursoRepo);
         orden.verify(matriculaRepo).deleteByCursoId(10L);
+        orden.verify(claseRepo).deleteByCursoId(10L);
         orden.verify(cursoRepo).delete(curso);
-        orden.verify(cursoRepo).flush();
     }
 
     @Test
@@ -172,6 +190,151 @@ class CursoServiceTest {
 
         assertThrows(RecursoNoEncontradoException.class, () -> service.eliminar(10L));
         verify(matriculaRepo, never()).deleteByCursoId(any());
+    }
+
+        // ---------- Curso + clases en un solo paso ----------
+
+    @Test
+    void crear_conClases_guardaElCursoYSusClases() {
+        when(usuarioRepo.findById(2L)).thenReturn(Optional.of(docente));
+        when(cursoRepo.save(any(Curso.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.crear(reqConClases(
+                claseReq(Datos.futuro(), 8, 10),
+                new ClaseRequest(Datos.futuro().plusDays(7), LocalTime.of(8, 0), LocalTime.of(10, 0), "  ")));
+
+        ArgumentCaptor<Clase> cap = ArgumentCaptor.forClass(Clase.class);
+        verify(claseRepo, times(2)).save(cap.capture());
+        List<Clase> guardadas = cap.getAllValues();
+        assertEquals(Datos.futuro(), guardadas.get(0).getFechaOriginal());
+        assertEquals(LocalTime.of(8, 0), guardadas.get(0).getHoraInicio());
+        assertEquals("Tema", guardadas.get(0).getTema());
+        assertNull(guardadas.get(1).getTema());   // un tema en blanco se guarda como vacío
+        assertEquals("Base de Datos", guardadas.get(0).getCurso().getNombre());
+    }
+
+    @Test
+    void crear_sinClasesONula_noGuardaClases() {
+        when(usuarioRepo.findById(2L)).thenReturn(Optional.of(docente));
+        when(cursoRepo.save(any(Curso.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.crear(req());
+        service.crear(new CursoRequest("Base de Datos", "B", "2026-II", 2L, List.of()));
+
+        verify(claseRepo, never()).save(any());
+    }
+
+    @Test
+    void crear_claseConHoraInicioPosteriorAFin_lanzaYNoGuardaNada() {
+        when(usuarioRepo.findById(2L)).thenReturn(Optional.of(docente));
+
+        assertThrows(ReglaNegocioException.class,
+                () -> service.crear(reqConClases(claseReq(Datos.futuro(), 10, 8))));
+        verify(cursoRepo, never()).save(any());
+        verify(claseRepo, never()).save(any());
+    }
+
+    @Test
+    void crear_claseEnElPasado_lanzaYNoGuardaNada() {
+        when(usuarioRepo.findById(2L)).thenReturn(Optional.of(docente));
+
+        assertThrows(ReglaNegocioException.class,
+                () -> service.crear(reqConClases(claseReq(Datos.pasado(), 8, 10))));
+        verify(cursoRepo, never()).save(any());
+    }
+
+    @Test
+    void crear_clasesQueSeCruzanEntreSi_lanzaYNoGuardaNada() {
+        when(usuarioRepo.findById(2L)).thenReturn(Optional.of(docente));
+
+        assertThrows(ReglaNegocioException.class, () -> service.crear(reqConClases(
+                claseReq(Datos.futuro(), 8, 10), claseReq(Datos.futuro(), 9, 11))));
+        verify(cursoRepo, never()).save(any());
+    }
+
+    @Test
+    void crear_clasesConsecutivasSinCruce_sonValidas() {
+        when(usuarioRepo.findById(2L)).thenReturn(Optional.of(docente));
+        when(cursoRepo.save(any(Curso.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.crear(reqConClases(claseReq(Datos.futuro(), 8, 10), claseReq(Datos.futuro(), 10, 12)));
+
+        verify(claseRepo, times(2)).save(any(Clase.class));
+    }
+
+    @Test
+    void actualizar_agregaClasesNuevasSinTocarLasExistentes() {
+        when(cursoRepo.findById(10L)).thenReturn(Optional.of(curso));
+        when(usuarioRepo.findById(2L)).thenReturn(Optional.of(docente));
+        when(cursoRepo.save(any(Curso.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(claseRepo.findByCursoId(10L)).thenReturn(List.of(Datos.clase(5L, curso)));
+
+        service.actualizar(10L, reqConClases(claseReq(Datos.futuro(), 14, 16)));
+
+        verify(claseRepo).save(any(Clase.class));
+        verify(claseRepo, never()).delete(any());
+    }
+
+    @Test
+    void actualizar_claseQueSeCruzaConUnaExistente_lanzaYNoGuarda() {
+        Clase existente = Datos.clase(5L, curso);   // hoy + 3 días, 08:00 a 10:00
+        when(cursoRepo.findById(10L)).thenReturn(Optional.of(curso));
+        when(usuarioRepo.findById(2L)).thenReturn(Optional.of(docente));
+        when(claseRepo.findByCursoId(10L)).thenReturn(List.of(existente));
+
+        assertThrows(ReglaNegocioException.class, () -> service.actualizar(10L,
+                reqConClases(claseReq(existente.getFechaOriginal(), 9, 11))));
+        verify(cursoRepo, never()).save(any());
+        verify(claseRepo, never()).save(any());
+    }
+
+    @Test
+    void listarClases_devuelveLasClasesOrdenadasPorFechaYHora() {
+        Clase tarde = Datos.clase(1L, curso);
+        Clase temprano = Datos.clase(2L, curso);
+        temprano.setFechaOriginal(tarde.getFechaOriginal().minusDays(1));
+        when(cursoRepo.findById(10L)).thenReturn(Optional.of(curso));
+        when(claseRepo.findByCursoId(10L)).thenReturn(List.of(tarde, temprano));
+
+        List<ClaseResponse> res = service.listarClases(10L);
+
+        assertEquals(2, res.size());
+        assertEquals(2L, res.get(0).id().longValue());
+        assertEquals(1L, res.get(1).id().longValue());
+    }
+
+    @Test
+    void listarClases_cursoInexistente_lanzaNoEncontrado() {
+        when(cursoRepo.findById(10L)).thenReturn(Optional.empty());
+
+        assertThrows(RecursoNoEncontradoException.class, () -> service.listarClases(10L));
+    }
+
+    @Test
+    void eliminarClase_ok_borraLaClaseYHaceFlush() {
+        Clase clase = Datos.clase(5L, curso);
+        when(claseRepo.findById(5L)).thenReturn(Optional.of(clase));
+
+        service.eliminarClase(10L, 5L);
+
+        InOrder orden = inOrder(claseRepo);
+        orden.verify(claseRepo).delete(clase);
+        orden.verify(claseRepo).flush();
+    }
+
+    @Test
+    void eliminarClase_deOtroCurso_lanzaNoEncontrado() {
+        when(claseRepo.findById(5L)).thenReturn(Optional.of(Datos.clase(5L, curso)));
+
+        assertThrows(RecursoNoEncontradoException.class, () -> service.eliminarClase(99L, 5L));
+        verify(claseRepo, never()).delete(any());
+    }
+
+    @Test
+    void eliminarClase_inexistente_lanzaNoEncontrado() {
+        when(claseRepo.findById(5L)).thenReturn(Optional.empty());
+
+        assertThrows(RecursoNoEncontradoException.class, () -> service.eliminarClase(10L, 5L));
     }
 
     // ---------- Matrículas ----------

@@ -9,6 +9,7 @@ import reprogramacion_api.dto.request.CursoRequest;
 import reprogramacion_api.dto.response.CursoResponse;
 import reprogramacion_api.dto.response.UsuarioResponse;
 import reprogramacion_api.service.CursoService;
+import reprogramacion_api.dto.response.ClaseResponse;
 
 import java.util.List;
 
@@ -46,6 +47,19 @@ public class CursoController {
         return ResponseEntity.noContent().build();
     }
 
+    // ----- Clases -----
+
+    @GetMapping("/{id}/clases")
+    public List<ClaseResponse> listarClases(@PathVariable Long id) {
+        return service.listarClases(id);
+    }
+
+    @DeleteMapping("/{id}/clases/{claseId}")
+    public ResponseEntity<Void> eliminarClase(@PathVariable Long id, @PathVariable Long claseId) {
+        service.eliminarClase(id, claseId);
+        return ResponseEntity.noContent().build();
+    }
+    
     // ----- Matrículas -----
 
     @GetMapping("/{id}/alumnos")

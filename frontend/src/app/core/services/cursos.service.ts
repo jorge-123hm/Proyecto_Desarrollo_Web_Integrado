@@ -1,7 +1,16 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { environment } from '../../../environments/environment';
-import { Curso, CursoRequest, Usuario } from '../models/models';
+import { Clase, Curso, CursoRequest, Usuario } from '../models/models';
+
+/** Clase que se programa junto con el curso */
+export interface ClaseNueva {
+  fecha: string;
+  horaInicio: string;
+  horaFin: string;
+  tema: string;
+}
+export type CursoConClases = CursoRequest & { clases?: ClaseNueva[] };
 
 @Injectable({ providedIn: 'root' })
 export class CursosService {
@@ -13,14 +22,21 @@ export class CursosService {
     if (docenteId) params = params.set('docenteId', docenteId);
     return this.http.get<Curso[]>(this.url, { params });
   }
-  crear(req: CursoRequest) {
+  crear(req: CursoConClases) {
     return this.http.post<Curso>(this.url, req);
   }
-  actualizar(id: number, req: CursoRequest) {
+  actualizar(id: number, req: CursoConClases) {
     return this.http.put<Curso>(`${this.url}/${id}`, req);
   }
   eliminar(id: number) {
     return this.http.delete<void>(`${this.url}/${id}`);
+  }
+  // Clases del curso
+  clases(cursoId: number) {
+    return this.http.get<Clase[]>(`${this.url}/${cursoId}/clases`);
+  }
+  eliminarClase(cursoId: number, claseId: number) {
+    return this.http.delete<void>(`${this.url}/${cursoId}/clases/${claseId}`);
   }
   // Matrículas
   alumnos(cursoId: number) {

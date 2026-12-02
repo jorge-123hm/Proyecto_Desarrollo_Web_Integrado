@@ -57,6 +57,8 @@ class SolicitudServiceTest {
     private MatriculaRepository matriculaRepo;
     @Mock
     private NotificacionService notificacionService;
+    @Mock
+    private EventoService eventos;
     @InjectMocks
     private SolicitudService service;
 

@@ -42,6 +42,8 @@ class DisponibilidadServiceTest {
     private BloqueNoDisponibleRepository bloqueRepo;
     @Mock
     private UsuarioRepository usuarioRepo;
+    @Mock
+    private EventoService eventos;
     @InjectMocks
     private DisponibilidadService service;
 
